@@ -63,6 +63,13 @@ def load_or_train_tokenizer(data_path, target_total_vocab, is_demo):
 
 class PackedPretrainDataset(Dataset):
     def __init__(self, data_path, tokenizer, max_len, max_lines=None):
+        packed_bin = "out/pretrain_packed.bin"
+        if os.path.exists(packed_bin):
+            with open(packed_bin, "rb") as f:
+                raw = bytearray(f.read())
+            self.data = torch.frombuffer(raw, dtype=torch.int16).reshape(-1, max_len + 1)
+            print(f"已从 C++ 打包文件秒级加载 {len(self.data):,} 个满载训练块！")
+            return
         eos_id = tokenizer.special_tokens["<|endoftext|>"]
         pad_id = tokenizer.special_tokens["<|pad|>"]
 
