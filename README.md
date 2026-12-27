@@ -35,6 +35,7 @@
 ├── train_sft.py                  # 第二阶段：监督对话微调脚本（Dynamic Padding + Loss Mask）
 ├── chat.py                       # 终端多轮交互式对话脚本
 ├── identity.py                   # 更换sft训练集中的模型名字和开发者名
+├── bpe_tool.cc                   # 使用c++编写的bpe编码，避免python编码过慢
 │
 ├── demos/                        # 【底层原理学习路径，建议按序号顺序阅读运行】
 │   ├── bpe_demo.py               # 1. 初代纯 Python BPE 分词器（含特殊控制符）
@@ -132,6 +133,17 @@ python train_sft.py --preset 64M
 
 # 开始对话（若在云端训练，只需将 out/tokenizer.json 与 out/sft_model.pth 下载回本地运行即可）
 python chat.py
+```
+**可选前置操作（python的预训练集tokenizer编码太慢，使用C++加速）**
+```bash
+# 1. 编译（几秒钟）
+g++ -O3 -std=c++17 -pthread bpe_tool.cc -o bpe_tool
+
+# 2. 训练 6400 词表并直接输出 Python 认识的 out/tokenizer.json（~1秒！）
+./bpe_tool --train dataset/pretrain_t2t_mini.jsonl out/tokenizer.json 6400 25000
+
+# 3. 多线程极速把 1.24GB 编码打包成 out/pretrain_packed.bin（~10秒！）
+./bpe_tool --encode dataset/pretrain_t2t_mini.jsonl out/tokenizer.json out/pretrain_packed.bin 512
 ```
 
 ---

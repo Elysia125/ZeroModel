@@ -1,4 +1,52 @@
-.venv
-TODO.md
-.idea
+# ========== Python ==========
 __pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ========== 虚拟环境 ==========
+.venv/
+venv/
+env/
+
+# ========== IDE / 编辑器 ==========
+.idea/
+.vscode/
+*.iml
+*.swp
+*~
+
+# ========== 系统文件 ==========
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ========== 数据集（仅保留仓库自带的演示集） ==========
+dataset/*
+!dataset/demo_pretrain.jsonl
+!dataset/demo_sft.jsonl
+!dataset/.gitkeep
+
+# ========== 模型权重、词表与训练产物 ==========
+out/*
+!out/.gitkeep
+
+# ========== 编译产物 / 日志 / 临时文件 ==========
+/bpe_tool
+/bpe_tool.exe
+*.o
+*.log
+logs/
+*.tmp
+
+# ========== 个人笔记 ==========
+TODO.md

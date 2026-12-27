@@ -4,7 +4,9 @@ from dataclasses import dataclass
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-
+import platform
+if platform.system() == "Windows" and torch.cuda.is_available():
+    torch.backends.cuda.enable_flash_sdp(False)
 
 @dataclass
 class ModelConfig:
@@ -76,13 +78,17 @@ class CausalSelfAttention(nn.Module):
         Q = apply_rope(Q, cos, sin)
         K = apply_rope(K, cos, sin)
 
-        scores = (Q @ K.transpose(-2, -1)) / (self.head_dim ** 0.5)
-        mask = torch.tril(torch.ones((T, T), device=x.device, dtype=torch.bool))
-        # 用 float("-inf") 在 float16/bfloat16 下最安全，不会像 -1e9 那样溢出
-        scores = scores.masked_fill(~mask, float("-inf"))
-
-        attn = F.softmax(scores.float(), dim=-1).type_as(scores)
-        out = (attn @ V).transpose(1, 2).reshape(B, T, D)
+        # scores = (Q @ K.transpose(-2, -1)) / (self.head_dim ** 0.5)
+        # mask = torch.tril(torch.ones((T, T), device=x.device, dtype=torch.bool))
+        # # 用 float("-inf") 在 float16/bfloat16 下最安全，不会像 -1e9 那样溢出
+        # scores = scores.masked_fill(~mask, float("-inf"))
+        #
+        # attn = F.softmax(scores.float(), dim=-1).type_as(scores)
+        # out = (attn @ V).transpose(1, 2).reshape(B, T, D)
+        # return self.wo(out)
+        # 使用pytorch库来加速
+        out = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+        out = out.transpose(1, 2).reshape(B, T, D)
         return self.wo(out)
 
 
@@ -157,20 +163,43 @@ class MiniDeepSeek(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, idx, max_new_tokens, temperature=0.8, top_k=40, eos_id=None):
+    def generate(self, idx, max_new_tokens, temperature=0.7, top_k=40, top_p=0.9, repetition_penalty=1.15, eos_id=None):
         self.eval()
+        prompt_len = idx.size(1)  # 记录输入长度，只惩罚本轮新生成的词
         for _ in range(max_new_tokens):
             idx_cond = idx[:, -self.cfg.max_len:]
             logits, _ = self(idx_cond)
             logits = logits[:, -1, :]
 
+            # 1. 重复惩罚（只针对本轮已生成过的非特殊 Token）
+            if repetition_penalty != 1.0 and idx.size(1) > prompt_len:
+                seen_ids = set(idx[0, prompt_len:].tolist())
+                if eos_id is not None:
+                    seen_ids.discard(eos_id)
+                for tid in seen_ids:
+                    if logits[0, tid] > 0:
+                        logits[0, tid] /= repetition_penalty
+                    else:
+                        logits[0, tid] *= repetition_penalty
+
             if temperature == 0:
                 next_id = torch.argmax(logits, dim=-1, keepdim=True)
             else:
                 logits = logits / temperature
+                # 2. Top-k 过滤
                 if top_k is not None:
                     v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
                     logits[logits < v[:, [-1]]] = float("-inf")
+                # 3. Top-p 核采样过滤（按累计概率动态划线）
+                if top_p is not None and 0.0 < top_p < 1.0:
+                    sorted_logits, sorted_indices = torch.sort(logits, descending=True)
+                    cum_probs = torch.cumsum(F.softmax(sorted_logits, dim=-1), dim=-1)
+                    sorted_remove = cum_probs > top_p
+                    sorted_remove[..., 1:] = sorted_remove[..., :-1].clone()
+                    sorted_remove[..., 0] = False
+                    remove_mask = sorted_remove.scatter(1, sorted_indices, sorted_remove)
+                    logits[remove_mask] = float("-inf")
+
                 probs = F.softmax(logits, dim=-1)
                 next_id = torch.multinomial(probs, num_samples=1)
 

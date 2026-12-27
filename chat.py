@@ -1,20 +1,27 @@
+import argparse
+import warnings
+
 import torch
+
 from fast_bpe import FastBPE
 from model import MiniDeepSeek
 
-TOKENIZER_PATH = "out/tokenizer.json"
-SFT_MODEL_PATH = "out/sft_model.pth"
+warnings.filterwarnings("ignore", message=".*flash attention.*")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model_path", type=str, default="out/sft_model.pth")
+    parser.add_argument("--tokenizer_path", type=str, default="out/tokenizer.json")
+    args = parser.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     tokenizer = FastBPE()
-    tokenizer.load(TOKENIZER_PATH)
+    tokenizer.load(args.tokenizer_path)
     user_id = tokenizer.special_tokens["<|user|>"]
     asst_id = tokenizer.special_tokens["<|assistant|>"]
     eos_id = tokenizer.special_tokens["<|endoftext|>"]
 
-    ckpt = torch.load(SFT_MODEL_PATH, map_location=device, weights_only=False)
+    ckpt = torch.load(args.model_path, map_location=device, weights_only=False)
     cfg = ckpt["config"]
     model = MiniDeepSeek(cfg).to(device)
     model.load_state_dict(ckpt["model_state"])
@@ -51,6 +58,8 @@ if __name__ == "__main__":
             max_new_tokens=150,
             temperature=0.6,
             top_k=30,
+            top_p=0.9,
+            repetition_penalty=1.15,
             eos_id=eos_id,
         )
 

@@ -335,17 +335,30 @@ static void load_tokenizer_json(const string& json_path, unordered_map<uint64_t,
     size_t s_pos = content.find("\"special_tokens\"");
     size_t i = m_pos;
     while (i < s_pos) {
-        if (content[i] == '[' && i + 1 < s_pos && isdigit((unsigned char)content[i + 1])) {
+        if (content[i] == '[') {
             ++i;
-            int p0 = stoi(content.substr(i), &m_pos); i += m_pos;
-            while (i < s_pos && !isdigit((unsigned char)content[i])) ++i;
-            int p1 = stoi(content.substr(i), &m_pos); i += m_pos;
-            while (i < s_pos && !isdigit((unsigned char)content[i])) ++i;
-            int nid = stoi(content.substr(i), &m_pos); i += m_pos;
-            merges[pack_pair(p0, p1)] = nid;
+            // 【修复】跳过 Python json.dump(indent=2) 产生的换行和空格！
+            while (i < s_pos && (content[i] == ' ' || content[i] == '\t' || content[i] == '\n' || content[i] == '\r')) ++i;
+            if (i < s_pos && isdigit((unsigned char)content[i])) {
+                char* end = nullptr;
+                int p0 = (int)strtol(content.c_str() + i, &end, 10);
+                i = (size_t)(end - content.c_str());
+                while (i < s_pos && !isdigit((unsigned char)content[i])) ++i;
+                int p1 = (int)strtol(content.c_str() + i, &end, 10);
+                i = (size_t)(end - content.c_str());
+                while (i < s_pos && !isdigit((unsigned char)content[i])) ++i;
+                int nid = (int)strtol(content.c_str() + i, &end, 10);
+                i = (size_t)(end - content.c_str());
+                merges[pack_pair(p0, p1)] = nid;
+            }
         } else {
             ++i;
         }
+    }
+
+    if (merges.empty()) {
+        cerr << "错误：加载到的合并规则为 0 条，请检查 tokenizer.json 格式！\n";
+        exit(1);
     }
 
     size_t e_pos = content.find("\"<|endoftext|>\"", s_pos);

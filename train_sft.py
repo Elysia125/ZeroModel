@@ -9,19 +9,16 @@ from torch.utils.data import Dataset, DataLoader
 from fast_bpe import FastBPE
 from model import MiniDeepSeek, load_config
 
-REAL_SFT_PATH = "dataset/sft_t2t_mini.jsonl"
 DEMO_SFT_PATH = "dataset/demo_sft.jsonl"
 TOKENIZER_PATH = "out/tokenizer.json"
-PRETRAIN_MODEL_PATH = "out/pretrain_model.pth"
-SAVE_SFT_PATH = "out/sft_model.pth"
 
 
-def ensure_sft_dataset():
-    if os.path.exists(REAL_SFT_PATH):
-        print(f"检测到真实对话数据集: {REAL_SFT_PATH}")
-        return REAL_SFT_PATH, False
+def ensure_sft_dataset(data_path):
+    if os.path.exists(data_path):
+        print(f"检测到真实对话数据集: {data_path}")
+        return data_path, False
 
-    print(f"未检测到 {REAL_SFT_PATH}，生成迷你对话练习集 {DEMO_SFT_PATH}")
+    print(f"未检测到 {data_path}，生成迷你对话练习集 {DEMO_SFT_PATH}")
     demo_convs = [
         [{"role": "user", "content": "你好"}, {"role": "assistant", "content": "你好！请问有什么可以帮你的吗？"}],
         [{"role": "user", "content": "你是谁？"},
@@ -120,6 +117,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, default="configs.json", help="配置文件路径")
     parser.add_argument("--preset", type=str, default="64M", help="选择档位: 13M_local / 29M / 64M / 104M")
+    parser.add_argument("--init_from", type=str, default="out/pretrain_model.pth")
+    parser.add_argument("--data_path", type=str, default="dataset/sft_t2t_mini.jsonl")
+    parser.add_argument("--save_path", type=str, default="out/sft_model.pth")
     args = parser.parse_args()
 
     _, full_cfg = load_config(args.config, args.preset)
@@ -134,13 +134,13 @@ if __name__ == "__main__":
     pad_id = tokenizer.special_tokens["<|pad|>"]
 
     # 模型结构严格继承自预训练保存下来的 cfg
-    ckpt = torch.load(PRETRAIN_MODEL_PATH, map_location=device, weights_only=False)
+    ckpt = torch.load(args.init_from, map_location=device, weights_only=False)
     cfg = ckpt["config"]
     model = MiniDeepSeek(cfg).to(device)
     model.load_state_dict(ckpt["model_state"])
-    print(f"已加载预训练基座权重: {PRETRAIN_MODEL_PATH}")
+    print(f"已加载预训练基座权重: {args.init_from}")
 
-    sft_path, is_demo = ensure_sft_dataset()
+    sft_path, is_demo = ensure_sft_dataset(args.data_path)
     dataset = SFTDataset(sft_path, tokenizer, max_len=cfg.max_len, max_lines=sft["max_lines"])
     loader = DataLoader(
         dataset,
@@ -199,8 +199,8 @@ if __name__ == "__main__":
                     )
 
                 if opt_step % 2000 == 0:
-                    torch.save({"config": cfg, "model_state": model.state_dict()}, SAVE_SFT_PATH)
+                    torch.save({"config": cfg, "model_state": model.state_dict()}, args.save_path)
 
-        torch.save({"config": cfg, "model_state": model.state_dict()}, SAVE_SFT_PATH)
+        torch.save({"config": cfg, "model_state": model.state_dict()}, args.save_path)
 
-    print(f"SFT 对话微调完成！已保存至 {SAVE_SFT_PATH}")
+    print(f"SFT 对话微调完成！已保存至 {args.save_path}")

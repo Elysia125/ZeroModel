@@ -12,6 +12,8 @@ def replace_in_convs(line, my_name, my_author):
         if isinstance(c, str):
             c = re.sub(r"minimind", my_name, c, flags=re.IGNORECASE)
             c = re.sub(r"jingyaogong|jingyao\s*gong", my_author, c, flags=re.IGNORECASE)
+            c = re.sub(rf"\s*{re.escape(MY_NAME)}\s*", MY_NAME, c)
+            c = re.sub(rf"\s*{re.escape(MY_AUTHOR)}\s*", MY_AUTHOR, c)
             msg["content"] = c
     return json.dumps(data, ensure_ascii=False) + "\n"
 
@@ -38,12 +40,12 @@ with open("dataset/sft_t2t_mini.jsonl", "r", encoding="utf-8") as fin, \
                 identity_lines.append(replace_in_convs(line, MY_NAME, MY_AUTHOR))
 
     # （可选）想加独特性格或口头禅，按这个格式往列表里加就行：
-    extra_custom = [
-        {"conversations": [
-            {"role": "user", "content": "介绍一下你自己"},
-            {"role": "assistant", "content": f"你好呀！我是{MY_NAME}，是由{MY_AUTHOR}从零亲手搭建并训练出来的中文对话模型。"}
-        ]},
-    ]
+    # extra_custom = [
+    #     {"conversations": [
+    #         {"role": "user", "content": "介绍一下你自己"},
+    #         {"role": "assistant", "content": f"你好呀！我是{MY_NAME}，是由{MY_AUTHOR}从零亲手搭建并训练出来的中文对话模型。"}
+    #     ]},
+    # ]
     for item in extra_custom:
         identity_lines.append(json.dumps(item, ensure_ascii=False) + "\n")
 
